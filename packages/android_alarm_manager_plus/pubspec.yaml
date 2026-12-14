@@ -29,3 +29,4 @@ flutter:
       android:
         package: dev.fluttercommunity.plus.androidalarmmanager
         pluginClass: AndroidAlarmManagerPlugin
+# CI baseline
