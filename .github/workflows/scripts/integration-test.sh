@@ -17,20 +17,29 @@ ATTEMPT_TIMEOUT=$((15 * 60))
 
 if [ "$ACTION" == "android" ]
 then
-  # Google APIs emulator images verify apps installed over adb, which can make
-  # `adb install` hang indefinitely (seen on API 24). The test app doesn't need it.
-  disable_package_verifier() {
+  prepare_emulator() {
+    # Google APIs emulator images verify apps installed over adb, which can
+    # make `adb install` hang indefinitely (seen on API 24). The test apps
+    # don't need it.
     adb shell settings put global verifier_verify_adb_installs 0 || true
     adb shell settings put global package_verifier_enable 0 || true
+    # Some tests (e.g. connectivity_plus) expect the emulator to be on Wi-Fi,
+    # which isn't always enabled yet when the emulator reports it has booted.
+    adb shell svc wifi enable || true
+    local i
+    for i in $(seq 1 30); do
+      adb shell dumpsys wifi 2> /dev/null | grep -q 'Wi-Fi is enabled' && break
+      sleep 2
+    done
   }
-  disable_package_verifier
+  prepare_emulator
   # Reconnect to the emulator before the next attempt.
   retry_cleanup() {
     adb kill-server || true
     adb start-server || true
     run_with_timeout 300 adb wait-for-device shell \
       'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done' || true
-    disable_package_verifier
+    prepare_emulator
   }
   retry "$ATTEMPTS" "$ATTEMPT_TIMEOUT" melos exec -c 1 --scope="$SCOPE" --dir-exists="./integration_test" -- \
     "flutter test ./integration_test/MELOS_PARENT_PACKAGE_NAME_test.dart --dart-define=CI=true"

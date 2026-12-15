@@ -9,7 +9,9 @@
 # Each attempt is killed (including all of its child processes) once it runs
 # longer than <timeout-seconds>, so a hanging attempt doesn't use up the whole
 # job timeout. If a function named `retry_cleanup` is defined, it is called
-# between attempts (e.g. to reset the emulator connection).
+# between attempts (e.g. to reset the emulator connection). If a function named
+# `retry_on_timeout` is defined, it is called when an attempt times out, before
+# the attempt is killed (e.g. to print what the hanging process is doing).
 
 # Sends a signal to a process and all of its descendants, children first.
 _retry_kill_tree() {
@@ -35,6 +37,9 @@ run_with_timeout() {
     sleep "$seconds"
     touch "$marker"
     echo "::warning::Timed out after ${seconds}s: $*"
+    if declare -F retry_on_timeout > /dev/null; then
+      retry_on_timeout || true
+    fi
     _retry_kill_tree "$pid" TERM
     sleep 15
     _retry_kill_tree "$pid" KILL
