@@ -93,3 +93,4 @@ jobs:
           force-avd-creation: false
           profile: pixel_7_pro
           script: ./.github/workflows/scripts/integration-test.sh android android_alarm_manager_plus_example
+# test-only: trigger workflow for CI reliability verification

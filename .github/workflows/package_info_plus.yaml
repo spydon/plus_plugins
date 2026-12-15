@@ -252,3 +252,4 @@ jobs:
         run: melos bootstrap --scope="$PLUGIN_SCOPE"
       - name: "Run Integration Test"
         run: ./.github/workflows/scripts/integration-test.sh web package_info_plus_example
+# test-only: trigger workflow for CI reliability verification

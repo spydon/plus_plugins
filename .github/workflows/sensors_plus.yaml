@@ -141,3 +141,4 @@ jobs:
         run: ./.github/workflows/scripts/install-tools.sh
       - name: "Build Example"
         run: ./.github/workflows/scripts/build-examples.sh web ./lib/main.dart
+# test-only: trigger workflow for CI reliability verification
