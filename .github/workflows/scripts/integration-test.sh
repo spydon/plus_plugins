@@ -32,15 +32,18 @@ then
       sleep 2
     done
   }
-  prepare_emulator
-  # Reconnect to the emulator before the next attempt.
-  retry_cleanup() {
+  # Reconnects to the emulator. Without this, the first `adb install` after
+  # the emulator boots sometimes hangs (mostly on API 24), while the same
+  # install takes seconds after reconnecting.
+  reconnect_emulator() {
     adb kill-server || true
     adb start-server || true
     run_with_timeout 300 adb wait-for-device shell \
       'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done' || true
     prepare_emulator
   }
+  reconnect_emulator
+  retry_cleanup() { reconnect_emulator; }
   retry "$ATTEMPTS" "$ATTEMPT_TIMEOUT" melos exec -c 1 --scope="$SCOPE" --dir-exists="./integration_test" -- \
     "flutter test ./integration_test/MELOS_PARENT_PACKAGE_NAME_test.dart --dart-define=CI=true"
 fi
