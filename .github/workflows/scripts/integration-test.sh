@@ -17,12 +17,20 @@ ATTEMPT_TIMEOUT=$((15 * 60))
 
 if [ "$ACTION" == "android" ]
 then
+  # Google APIs emulator images verify apps installed over adb, which can make
+  # `adb install` hang indefinitely (seen on API 24). The test app doesn't need it.
+  disable_package_verifier() {
+    adb shell settings put global verifier_verify_adb_installs 0 || true
+    adb shell settings put global package_verifier_enable 0 || true
+  }
+  disable_package_verifier
   # Reconnect to the emulator before the next attempt.
   retry_cleanup() {
     adb kill-server || true
     adb start-server || true
     run_with_timeout 300 adb wait-for-device shell \
       'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done' || true
+    disable_package_verifier
   }
   retry "$ATTEMPTS" "$ATTEMPT_TIMEOUT" melos exec -c 1 --scope="$SCOPE" --dir-exists="./integration_test" -- \
     "flutter test ./integration_test/MELOS_PARENT_PACKAGE_NAME_test.dart --dart-define=CI=true"
