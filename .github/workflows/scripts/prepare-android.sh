@@ -5,24 +5,14 @@ set -e
 
 source "$(dirname "$0")/retry.sh"
 
-# Gradle retries a dependency download that fails with a transient error
-# (HTTP 429/5xx, connection reset, ...) only 3 times within ~3 seconds and then
-# disables the repository for the rest of the build. Maven Central and the
-# Gradle Plugin Portal rate-limit GitHub-hosted runners for longer than that,
-# so retry more often with a longer backoff (2s, 4s, 8s, 16s, 32s).
-mkdir -p "$HOME/.gradle"
-cat >> "$HOME/.gradle/gradle.properties" <<PROPERTIES
-systemProp.org.gradle.internal.repository.max.tentatives=6
-systemProp.org.gradle.internal.repository.initial.backoff=2000
-PROPERTIES
-
 # Maven Central rate-limits GitHub-hosted runners (HTTP 429) for minutes at a
 # time, longer than any retry can wait out. Resolve Maven Central artifacts from
 # Google's mirror of it instead, in every build, including the Flutter Gradle
-# plugin's included build. The Gradle Plugin Portal redirects some artifacts to
-# Maven Central too, so the mirror is also put ahead of the Plugin Portal for
-# plugin resolution (the Flutter Gradle plugin's own build declares no plugin
-# repositories and would otherwise only use the Plugin Portal).
+# plugin's included build. The Gradle Plugin Portal looks up artifacts it
+# doesn't host on Maven Central, so the mirror is also put first for plugin
+# resolution. A build that declares no plugin repositories (like the Flutter
+# Gradle plugin's own build) gets the Plugin Portal back after the mirror, as
+# Gradle would otherwise use it by default.
 mkdir -p "$HOME/.gradle/init.d"
 cat > "$HOME/.gradle/init.d/maven-central-mirror.gradle" <<'GRADLE'
 def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
@@ -40,11 +30,16 @@ beforeSettings { settings ->
       name = 'MavenCentralMirror'
       url = mirror
     }
-    gradlePluginPortal()
   }
   useMirror(settings.pluginManagement.repositories)
   useMirror(settings.buildscript.repositories)
   useMirror(settings.dependencyResolutionManagement.repositories)
+}
+settingsEvaluated { settings ->
+  def pluginRepositories = settings.pluginManagement.repositories
+  if (pluginRepositories.size() == 1 && pluginRepositories[0].name == 'MavenCentralMirror') {
+    pluginRepositories.gradlePluginPortal()
+  }
 }
 allprojects { project ->
   useMirror(project.buildscript.repositories)
