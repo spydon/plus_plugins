@@ -1,0 +1,28 @@
+name: "Prepare Android build"
+description: >
+  Restores the Gradle dependency cache saved by the android_gradle_cache
+  workflow, makes Gradle retry rate-limited downloads for longer and
+  pre-installs the Android SDK packages the build needs.
+inputs:
+  restore-gradle-cache:
+    description: "Whether to restore the Gradle dependency cache."
+    required: false
+    default: "true"
+runs:
+  using: "composite"
+  steps:
+    - name: "Restore Gradle cache"
+      if: ${{ inputs.restore-gradle-cache == 'true' }}
+      uses: actions/cache/restore@v6
+      with:
+        # Keep in sync with the paths in .github/workflows/android_gradle_cache.yaml.
+        path: |
+          ~/.gradle/caches/modules-2
+          ~/.gradle/wrapper/dists
+        key: gradle-${{ runner.os }}-${{ hashFiles('packages/**/android/**/*.gradle*', 'packages/**/android/gradle/wrapper/gradle-wrapper.properties') }}
+        restore-keys: |
+          gradle-${{ runner.os }}-${{ hashFiles('packages/**/android/**/*.gradle*', 'packages/**/android/gradle/wrapper/gradle-wrapper.properties') }}-
+          gradle-${{ runner.os }}-
+    - name: "Prepare Android SDK and Gradle"
+      shell: bash
+      run: ${{ github.workspace }}/.github/workflows/scripts/prepare-android.sh

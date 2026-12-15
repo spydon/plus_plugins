@@ -2,12 +2,29 @@
 
 set -e
 
+source "$(dirname "$0")/retry.sh"
+
 ACTION=$1
 SCOPE=$2
 
+# Android and iOS integration tests are attempted at most twice, and each
+# attempt is killed after 15 minutes. This works around emulators/simulators
+# that hang (e.g. while installing the app) and dependency downloads that fail
+# because of rate limiting. Keep the `timeout-minutes` of the jobs calling this
+# script above ATTEMPTS * ATTEMPT_TIMEOUT plus the setup time.
+ATTEMPTS=2
+ATTEMPT_TIMEOUT=$((15 * 60))
+
 if [ "$ACTION" == "android" ]
 then
-  melos exec -c 1 --scope="$SCOPE" --dir-exists="./integration_test" -- \
+  # Reconnect to the emulator before the next attempt.
+  retry_cleanup() {
+    adb kill-server || true
+    adb start-server || true
+    run_with_timeout 300 adb wait-for-device shell \
+      'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done' || true
+  }
+  retry "$ATTEMPTS" "$ATTEMPT_TIMEOUT" melos exec -c 1 --scope="$SCOPE" --dir-exists="./integration_test" -- \
     "flutter test ./integration_test/MELOS_PARENT_PACKAGE_NAME_test.dart --dart-define=CI=true"
 fi
 
@@ -36,7 +53,17 @@ fi
 
 if [ "$ACTION" == "ios" ]
 then
-  melos exec -c 1 --scope="$SCOPE" --dir-exists="./integration_test" -- \
+  # Reboot the booted simulator before the next attempt.
+  retry_cleanup() {
+    local udid
+    udid=$(xcrun simctl list devices booted | grep -Eo '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' | head -n 1)
+    if [ -n "$udid" ]; then
+      xcrun simctl shutdown "$udid" || true
+      xcrun simctl boot "$udid" || true
+      run_with_timeout 300 xcrun simctl bootstatus "$udid" -b || true
+    fi
+  }
+  retry "$ATTEMPTS" "$ATTEMPT_TIMEOUT" melos exec -c 1 --scope="$SCOPE" --dir-exists="./integration_test" -- \
     "flutter test ./integration_test/MELOS_PARENT_PACKAGE_NAME_test.dart --dart-define=CI=true"
 fi
 
