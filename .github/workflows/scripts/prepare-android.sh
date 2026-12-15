@@ -16,6 +16,34 @@ systemProp.org.gradle.internal.repository.max.tentatives=6
 systemProp.org.gradle.internal.repository.initial.backoff=2000
 PROPERTIES
 
+# Maven Central rate-limits GitHub-hosted runners (HTTP 429) for minutes at a
+# time, longer than any retry can wait out. Resolve Maven Central artifacts from
+# Google's mirror of it instead, in every build, including the Flutter Gradle
+# plugin's included build. The Gradle Plugin Portal redirects some artifacts to
+# Maven Central too; those resolve from the mirror first because the Flutter
+# templates list mavenCentral() before gradlePluginPortal().
+mkdir -p "$HOME/.gradle/init.d"
+cat > "$HOME/.gradle/init.d/maven-central-mirror.gradle" <<'GRADLE'
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def useMirror = { repositories ->
+  repositories.configureEach { repository ->
+    if (repository instanceof MavenArtifactRepository &&
+        repository.url.toString().startsWith('https://repo.maven.apache.org/maven2')) {
+      repository.url = mirror
+    }
+  }
+}
+beforeSettings { settings ->
+  useMirror(settings.pluginManagement.repositories)
+  useMirror(settings.buildscript.repositories)
+  useMirror(settings.dependencyResolutionManagement.repositories)
+}
+allprojects { project ->
+  useMirror(project.buildscript.repositories)
+  useMirror(project.repositories)
+}
+GRADLE
+
 # Install the NDK and compile SDK the Flutter Gradle plugin uses up front, with
 # retries, instead of letting Gradle download them in the middle of the build
 # (where a single bad download fails the whole job).
