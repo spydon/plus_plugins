@@ -192,7 +192,9 @@ jobs:
       - name: "Bootstrap Workspace"
         run: melos bootstrap --scope="$PLUGIN_SCOPE"
       - name: "Install NetworkManager"
-        run: sudo apt-get update && sudo apt-get install -y network-manager
+        run: |
+          sudo apt-get update || echo "::warning::apt-get update failed for some sources, installing from the package lists that were fetched"
+          sudo apt-get install -y network-manager
       - name: "Run Integration Test"
         run: ./.github/workflows/scripts/integration-test.sh linux connectivity_plus_example
 

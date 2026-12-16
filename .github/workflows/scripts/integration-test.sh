@@ -100,7 +100,9 @@ fi
 
 if [ "$ACTION" == "linux" ]
 then
-  sudo apt-get update
+  # A broken third-party source on the runner image fails the update, but
+  # the Ubuntu package lists are still fetched.
+  sudo apt-get update || echo "::warning::apt-get update failed for some sources, installing from the package lists that were fetched"
   sudo apt-get install ninja-build libgtk-3-dev
   # Testrunner is headless. Required create virtual display for the linux tests to run.
   export DISPLAY=:99
@@ -135,10 +137,18 @@ then
       run_with_timeout 300 xcrun simctl bootstatus "$udid" -b || true
     fi
   }
+  # Print what the simulator logged about the app, to show where a hung
+  # attempt stopped.
+  retry_on_timeout() {
+    echo "::group::Simulator log for the app"
+    run_with_timeout 120 xcrun simctl spawn booted log show --last 10m --style compact \
+      --predicate 'process == "Runner" OR eventMessage CONTAINS[c] "flutter"' | tail -n 300 || true
+    echo "::endgroup::"
+  }
   # The tests sometimes hang after the app is built, before any test result is
   # printed. The test reporter prints the results only when all tests are done,
-  # which normally takes less than two minutes after the build.
-  retry "$ATTEMPTS" "$ATTEMPT_TIMEOUT" run_with_stall_watchdog 300 'Xcode build done\.' \
+  # which normally takes less than a minute after the build.
+  retry "$ATTEMPTS" "$ATTEMPT_TIMEOUT" run_with_stall_watchdog 180 'Xcode build done\.' \
     "${TEST_COMMAND[@]}"
 fi
 

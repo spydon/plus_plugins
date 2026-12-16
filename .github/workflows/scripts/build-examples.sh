@@ -58,7 +58,9 @@ fi
 if [ "$ACTION" == "linux" ]
 then
   melos bootstrap --scope="$PLUGIN_SCOPE"
-  sudo apt-get update
+  # A broken third-party source on the runner image fails the update, but
+  # the Ubuntu package lists are still fetched.
+  sudo apt-get update || echo "::warning::apt-get update failed for some sources, installing from the package lists that were fetched"
   sudo apt-get install ninja-build libgtk-3-dev
   flutter doctor -v
   melos exec -c 1 --scope="$PLUGIN_EXAMPLE_SCOPE" \
